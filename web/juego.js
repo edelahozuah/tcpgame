@@ -14,13 +14,13 @@
         ['ultimoByteReconocido', 'UltimoByteReconocido', 'AN del último ACK − 1',
          'El último octeto que B te ha confirmado. El AN de un ACK es el <b>siguiente</b> octeto que B espera, así que lo confirmado llega hasta AN − 1: con AN = 1088, B tiene hasta el 1087. Un ACK duplicado no lo cambia. Antes del primer ACK vale 1023.<br>UltimoByteEnviado − UltimoByteReconocido son los octetos que tienes en vuelo: enviados y aún sin confirmar.'],
         ['ventRecepcion', 'VentRecepcion', 'W del último ACK',
-         `La ventana que anunció B en el último ACK que te ha llegado, aunque sea duplicado: es el sitio que B te asegura a partir del AN. Antes del primer ACK vale ${q.bufer}, la W de la apertura. Puedes enviar si (UltimoByteEnviado − UltimoByteReconocido) + 64 ≤ VentRecepcion.`]],
+         `La ventana que anunció B en el último ACK que te ha llegado, aunque sea duplicado: es el sitio que B te asegura a partir del AN. Antes del primer ACK vale ${q.bufer}, la W de la apertura. Puedes enviar si (UltimoByteEnviado − UltimoByteReconocido) + 64 ≤ VentRecepcion. Si un ACK duplicado trae una W menor, el borde derecho (AN + W) no retrocede: puedes seguir enviando hasta el AN + W más alto que te ha llegado.`]],
     B: [['ultimoByteRecibido', 'UltimoByteRecibido', 'último octeto recibido en orden (sin contar lo que tengas fuera de orden)',
          'El último octeto que tienes en orden, sin huecos desde el 1024. Si tienes del 1024 al 1087 y te llega del 1152 al 1215, sigue valiendo 1087: lo de después del hueco se guarda aparte. Cuando llega el segmento que rellena el hueco, salta hasta el final de lo guardado. Antes de recibir nada vale 1023. El AN de tus ACK es UltimoByteRecibido + 1.'],
         ['ultimoByteLeido', 'UltimoByteLeido', 'último octeto que ha leído tu aplicación',
          'El último octeto que tu aplicación ha sacado del búfer. Cambia solo cuando ves el aviso «Tu aplicación ha leído…». Antes de que lea nada vale 1023.<br>UltimoByteRecibido − UltimoByteLeido es lo que ocupa tu búfer: recibido y todavía sin leer.'],
         ['ventRecepcion', 'VentRecepcion', 'la W que anunciarías ahora',
-         `El sitio libre que puedes ofrecer a A: VentRecepcion = ${q.bufer} − (UltimoByteRecibido − UltimoByteLeido). Lo guardado fuera de orden no se descuenta. Es la W que pondrías en un ACK enviado en este tic.`]],
+         `El sitio libre que puedes ofrecer a A: VentRecepcion = ${q.bufer} − (UltimoByteRecibido − UltimoByteLeido) − lo que tengas guardado fuera de orden, que también ocupa el búfer. Es la W que pondrías en un ACK enviado en este tic.`]],
   });
   const dec = (v) => String(Math.round(v * 1e4) / 1e4).replace('.', ',');   // número con coma decimal
   const ccActivo = () => !!(partida && escReal && escReal.cc);
@@ -166,12 +166,12 @@
       <ul>
         <li><b>Tiempo en tics.</b> Un segmento sale al comienzo de un tic y llega a mitad de ese mismo tic. El otro lo tiene en cuenta en su decisión del tic siguiente. Por eso, lo que ves al empezar el tic <i>n</i> llegó a mitad del tic <i>n</i> − 1 y ya cuenta para lo que decidas en el tic <i>n</i>. Como mucho, un segmento por tic.</li>
         <li><b>Datos de partida.</b> MSS = 64 B. A envía del ${P.SN_A} al ${q.fin - 1} (${q.segmentos} segmentos). B tiene <code>BufferRecepcion</code> = ${q.bufer} B y en la apertura anunció W = ${q.bufer}. Los ACK de B llevan SN = 2048.</li>
-        <li><b>A puede enviar</b> si <code>(UltimoByteEnviado − UltimoByteReconocido) + 64 ≤ VentRecepcion</code>, con la W del último ACK. Si no cabe, espera: en esta versión no hay segmento de sondeo.</li>
+        <li><b>A puede enviar</b> si <code>(UltimoByteEnviado − UltimoByteReconocido) + 64 ≤ VentRecepcion</code>, con la W del último ACK. Si no cabe, espera: en esta versión no hay segmento de sondeo. El borde derecho (AN + W) no retrocede: si un ACK duplicado trae una W menor, A puede seguir enviando hasta el AN + W más alto que ha recibido.</li>
         <li><b>Variables de la hoja</b> (los nombres de Kurose). Todas son números de octeto y empiezan en 1023, el anterior al primero.
           <ul>
             ${['A', 'B'].map((x) => CAMPOS[x].map(([, n, , d]) => `<li><b>${n}</b>${x === 'A' ? ' (A)' : ' (B)'}: ${d}</li>`).join('')).join('')}
           </ul></li>
-        <li><b>B calcula</b> <code>VentRecepcion = ${q.bufer} − (UltimoByteRecibido − UltimoByteLeido)</code> en el tic en que envía el ACK.</li>
+        <li><b>B calcula</b> <code>VentRecepcion = ${q.bufer} − (UltimoByteRecibido − UltimoByteLeido) − lo guardado fuera de orden</code> en el tic en que envía el ACK.</li>
         <li><b>ACK retardado (CR3).</b> Si a B le llega un segmento en orden y no tenía ningún ACK pendiente, espera un tic. En el tic siguiente envía el ACK, que también reconoce el que haya llegado entretanto (CR4).</li>
         <li><b>Fuera de orden (CR5).</b> Si a B le llega un segmento fuera de orden, responde enseguida con un ACK duplicado (el AN que sigue esperando). Lo que hace con el segmento depende de la opción de la partida, como en los ejercicios:
           <ul>
@@ -179,7 +179,7 @@
             <li><b>B lo descarta.</b> El hueco se rellena con un segmento en orden normal (CR3 y CR4). Como B ha tirado lo que venía detrás, al vencer el temporizador A reenvía el más antiguo y después el resto de la cola, uno por tic, hasta lo último que había enviado.</li>
           </ul>
           Si a B le llega algo que ya tenía, también responde enseguida.</li>
-        <li><b>Lo fuera de orden no reduce la W.</b> <code>UltimoByteRecibido</code> es el último octeto recibido en orden, así que la fórmula de la W no cambia: el borde derecho de la ventana nunca retrocede.</li>
+        <li><b>Lo fuera de orden reduce la W.</b> <code>UltimoByteRecibido</code> es el último octeto recibido en orden, pero lo guardado fuera de orden ocupa el búfer: cada ACK duplicado anuncia una W menor que el anterior (como en el modelo de los ejercicios). A no retrocede por eso su borde derecho: sigue usando el AN + W más alto que ha recibido.</li>
         <li><b>Actualización de ventana.</b> Si B anunció W = 0 y su aplicación libera sitio, avisa a A en ese mismo tic con un ACK (mismo AN, W nueva).</li>
         <li><b>Pérdidas.</b> En los escenarios P y AZ la red pierde algún segmento de datos o algún ACK. Nadie se entera: ni quien lo envió ni quien debía recibirlo.</li>
         <li><b>Temporizador de A.</b> Es uno solo y lo lleva el juego. Se arranca al enviar si estaba parado, se reinicia con cada ACK que reconoce algo nuevo y al retransmitir. Si vence, A reenvía el segmento más antiguo sin reconocer (SN = último AN) y, si B descarta lo que llega fuera de orden, después el resto de la cola. Reenviar la cola no reinicia el temporizador.</li>
@@ -334,6 +334,7 @@
    * Barra con el flujo de octetos de A (una celda por segmento) pintada SOLO con lo que hay en la hoja del alumno
    * y con lo que sabe desde el principio: no usa el estado real de la partida, así que no adelanta ninguna corrección.
    *   A: confirmado | enviado sin confirmar | usable; borde izquierdo AN y borde derecho AN + W (o AN + mín{⌊VC⌋·MSS, W}).
+   *      El borde de la W no retrocede: es el AN + W más alto de las hojas que ha apuntado (y, al empezar, 1024 + búfer).
    *   B: leído por la aplicación | en el búfer sin leer | sitio que anuncia (W); AN, AN + W y el final del búfer.
    */
   function ventanaHTML(rol) {
@@ -349,7 +350,16 @@
     if (rol === 'A') {
       const env = v('ultimoByteEnviado'), rec = v('ultimoByteReconocido'), w = v('ventRecepcion');
       const an = rec + 1, sig = Math.max(env + 1, an);
-      const limW = an + w, limVC = cc ? an + Math.floor(v('vc')) * M : null;
+      // Borde más alto que el alumno ha apuntado (AN + W de sus hojas anteriores): una W menor no lo retrocede.
+      let bordeMax = lo + q.bufer;
+      for (const x of partida.historia) {
+        const hj = x.humano && x.humano.hoja;
+        const r = hj && /^\d+$/.test(String(hj.ultimoByteReconocido ?? '')) ? +hj.ultimoByteReconocido : null;
+        const ww = hj && /^\d+$/.test(String(hj.ventRecepcion ?? '')) ? +hj.ventRecepcion : null;
+        if (r !== null && ww !== null) bordeMax = Math.max(bordeMax, r + 1 + ww);
+      }
+      const limW = Math.max(an + w, bordeMax), limVC = cc ? an + Math.floor(v('vc')) * M : null;
+      const wTxt = limW > an + w ? `borde más alto anunciado` : 'W';
       const borde = cc ? Math.min(limW, limVC) : limW;
       if (env < rec) avisos.push('UltimoByteEnviado queda por detrás de UltimoByteReconocido.');
       if (sig > borde) avisos.push('Lo enviado sin confirmar no cabe en la ventana.');
@@ -357,12 +367,12 @@
       marcas = [[an, 'an', `AN = ${an}`], [sig, 'sig', `siguiente SN = ${sig}`]];
       if (cc) {
         const mandaVC = limVC <= limW;
-        marcas.push([borde, 'borde', `AN + ${mandaVC ? '⌊VC⌋·64' : 'W'} = ${borde}`]);
-        if (limVC !== limW) marcas.push([mandaVC ? limW : limVC, 'otro', `AN + ${mandaVC ? 'W' : '⌊VC⌋·64'} = ${mandaVC ? limW : limVC}`]);
-        lineas = [`Ventana = mín{⌊VC⌋·64, W} = mín{${Math.floor(v('vc')) * M}, ${w}} = ${borde - an} B`];
+        marcas.push([borde, 'borde', mandaVC ? `AN + ⌊VC⌋·64 = ${borde}` : wTxt === 'W' ? `AN + W = ${borde}` : `${wTxt} = ${borde}`]);
+        if (limVC !== limW) marcas.push([mandaVC ? limW : limVC, 'otro', mandaVC ? (wTxt === 'W' ? `AN + W = ${limW}` : `${wTxt} = ${limW}`) : `AN + ⌊VC⌋·64 = ${limVC}`]);
+        lineas = [`Ventana = mín{⌊VC⌋·64, ${wTxt === 'W' ? 'W' : 'borde − AN'}} = mín{${Math.floor(v('vc')) * M}, ${limW - an}} = ${borde - an} B`];
       } else {
-        marcas.push([borde, 'borde', `AN + W = ${borde}`]);
-        lineas = [`Ventana = W = ${w} B`];
+        marcas.push([borde, 'borde', wTxt === 'W' ? `AN + W = ${borde}` : `${wTxt} = ${borde}`]);
+        lineas = [wTxt === 'W' ? `Ventana = W = ${w} B` : `Ventana = ${borde} − ${an} = ${borde - an} B (la W del último ACK, ${w}, no retrocede el borde)`];
       }
       lineas.push(`en vuelo: ${sig - an} B`, `usable: ${Math.max(0, borde - sig)} B`);
       leyenda = [['conf', 'confirmado'], ['vuelo', 'enviado sin confirmar'], ['usable', 'usable'], ['fuera', 'fuera de ventana']];
@@ -403,7 +413,7 @@
       <p class="v-res">${lineas.map(esc).join(' · ')}</p>
       ${avisos.length ? `<p class="v-aviso">${avisos.map(esc).join(' ')}</p>` : ''}
       <div class="leyenda">${leyenda.map(([c, t]) => `<span><i class="caja v-${c}"></i>${t}</span>`).join('')}</div>
-      <p class="ayuda nota">Solo usa tu hoja y lo que sabes desde el principio: si un valor está mal, el dibujo sale mal.${rol === 'B' ? ' Lo que guardes fuera de orden no aparece.' : ''}</p>`;
+      <p class="ayuda nota">Solo usa tu hoja y lo que sabes desde el principio: si un valor está mal, el dibujo sale mal.${rol === 'B' ? ' Lo que guardes fuera de orden no aparece, pero ocupa búfer: por eso AN + W puede quedar antes del final del búfer.' : ''}</p>`;
   }
 
   function temporizadorTxt() {

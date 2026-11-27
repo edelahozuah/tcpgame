@@ -24,7 +24,7 @@ El modelo de tics es el de los ejercicios de la asignatura: un segmento sale al 
 | Ruta | Contenido |
 |---|---|
 | `web/` | El juego: página estática sin dependencias (`index.html`, `motor.js`, `juego.js`) |
-| `tests/` | Tres pruebas del motor: `node tests/pruebas_motor.js` (contra las soluciones de referencia de los ejercicios y casos de error típicos), `node tests/pruebas_congestion.js` y `node tests/pruebas_doradas_congestion.js` (control de congestión, contra las trazas del simulador de ejercicios). `tests/generar_trazas_congestion.php` regenera esas trazas de referencia con el simulador de ejercicios de la asignatura (la ruta del simulador va como argumento) |
+| `tests/` | Tres pruebas del motor: `node tests/pruebas_motor.js` (contra las soluciones de referencia de los ejercicios y casos de error típicos), `node tests/pruebas_congestion.js` y `node tests/pruebas_doradas_congestion.js` (control de congestión, contra las trazas del modelo TCP). `tests/generar_trazas_congestion.php` regenera esas trazas de referencia con el módulo `tcp-modelo` (su ruta va como argumento o en la variable `TCP_MODELO`; por defecto `../../../tcp-modelo` respecto al script) |
 | `Reglamento_TCPGame.md` | Reglas de la versión en papel |
 
 Para probarlo en local basta con servir la carpeta `web/`, por ejemplo `python3 -m http.server -d web 8000` y abrir <http://localhost:8000>.

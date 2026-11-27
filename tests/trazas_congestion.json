@@ -1,5 +1,5 @@
 {
- "nota": "Cartas del grupo «congestión» (Reno) y sus trazas doradas, calculadas con el simulador de ejercicios de secuencias TCP de la asignatura (ModeloTcp::simular) por tests/generar_trazas_congestion.php; no se editan a mano. «juego»: la carta en el formato del motor (perdidas.datos por SN y número de envío; cc en MSS). «simulador»: el escenario que se le pasa al simulador. «segmentos»: la traza (cliente = A, servidor = B); vc, vc_valor, vc_texto, modo y umbral de un segmento son los del emisor al enviarlo: tras procesar los ACK que llegaron en el tic anterior y, si vence el temporizador en ese tic, ya con VC = 1. En los ACK de B salen también (el simulador aplica la congestión a los dos extremos), pero no significan nada. «estados»: foto de cada lado AL ACABAR cada tic (tic 0 = de partida), es decir, ya con los segmentos enviados en ese tic entregados y procesados (lo que A verá al empezar el tic siguiente); vence = tic al comienzo del cual vencería el temporizador. «fin»: tic en que B envía el ACK que reconoce el fichero entero.",
+ "nota": "Cartas del grupo «congestión» (Reno) y sus trazas doradas, calculadas con el modelo TCP de la asignatura (módulo tcp-modelo, perfil ar1-2026; ModeloTcp::simular) por tests/generar_trazas_congestion.php; no se editan a mano. «juego»: la carta en el formato del motor (perdidas.datos por SN y número de envío; cc en MSS). «simulador»: el escenario que se le pasa al simulador. «segmentos»: la traza (cliente = A, servidor = B); vc, vc_valor, vc_texto, modo y umbral de un segmento son los del emisor al enviarlo: tras procesar los ACK que llegaron en el tic anterior y, si vence el temporizador en ese tic, ya con VC = 1. En los ACK de B salen también (el simulador aplica la congestión a los dos extremos), pero no significan nada. «estados»: foto de cada lado AL ACABAR cada tic (tic 0 = de partida), es decir, ya con los segmentos enviados en ese tic entregados y procesados (lo que A verá al empezar el tic siguiente); vence = tic al comienzo del cual vencería el temporizador. «fin»: tic en que B envía el ACK que reconoce el fichero entero.",
  "apartados": {
   "C1": {
    "juego": {
@@ -2160,7 +2160,7 @@
      "syn": 0,
      "ack": 1,
      "fin": 0,
-     "w": 1024,
+     "w": 960,
      "mss": null,
      "datos": 0,
      "perdido": false,
@@ -2563,7 +2563,7 @@
      },
      "servidor": {
       "an_siguiente": 1472,
-      "w": 1024,
+      "w": 960,
       "sin_leer": 0,
       "fuera_de_orden": [
        {
@@ -2594,7 +2594,7 @@
      },
      "servidor": {
       "an_siguiente": 1472,
-      "w": 1024,
+      "w": 960,
       "sin_leer": 0,
       "fuera_de_orden": [
        {
@@ -2625,7 +2625,7 @@
      },
      "servidor": {
       "an_siguiente": 1472,
-      "w": 1024,
+      "w": 960,
       "sin_leer": 0,
       "fuera_de_orden": [
        {
@@ -4513,7 +4513,7 @@
      "syn": 0,
      "ack": 1,
      "fin": 0,
-     "w": 1024,
+     "w": 960,
      "mss": null,
      "datos": 0,
      "perdido": false,
@@ -4565,7 +4565,7 @@
      "syn": 0,
      "ack": 1,
      "fin": 0,
-     "w": 1024,
+     "w": 896,
      "mss": null,
      "datos": 0,
      "perdido": false,
@@ -4617,7 +4617,7 @@
      "syn": 0,
      "ack": 1,
      "fin": 0,
-     "w": 1024,
+     "w": 832,
      "mss": null,
      "datos": 0,
      "perdido": false,
@@ -4669,7 +4669,7 @@
      "syn": 0,
      "ack": 1,
      "fin": 0,
-     "w": 1024,
+     "w": 768,
      "mss": null,
      "datos": 0,
      "perdido": false,
@@ -4916,7 +4916,7 @@
      },
      "servidor": {
       "an_siguiente": 1024,
-      "w": 1024,
+      "w": 960,
       "sin_leer": 0,
       "fuera_de_orden": [
        {
@@ -4947,7 +4947,7 @@
      },
      "servidor": {
       "an_siguiente": 1024,
-      "w": 1024,
+      "w": 896,
       "sin_leer": 0,
       "fuera_de_orden": [
        {
@@ -4982,7 +4982,7 @@
      },
      "servidor": {
       "an_siguiente": 1024,
-      "w": 1024,
+      "w": 832,
       "sin_leer": 0,
       "fuera_de_orden": [
        {
@@ -5021,7 +5021,7 @@
      },
      "servidor": {
       "an_siguiente": 1024,
-      "w": 1024,
+      "w": 768,
       "sin_leer": 0,
       "fuera_de_orden": [
        {
@@ -5387,7 +5387,7 @@
      "syn": 0,
      "ack": 1,
      "fin": 0,
-     "w": 1024,
+     "w": 960,
      "mss": null,
      "datos": 0,
      "perdido": false,
@@ -5439,7 +5439,7 @@
      "syn": 0,
      "ack": 1,
      "fin": 0,
-     "w": 1024,
+     "w": 896,
      "mss": null,
      "datos": 0,
      "perdido": false,
@@ -5491,7 +5491,7 @@
      "syn": 0,
      "ack": 1,
      "fin": 0,
-     "w": 1024,
+     "w": 832,
      "mss": null,
      "datos": 0,
      "perdido": false,
@@ -5764,7 +5764,7 @@
      },
      "servidor": {
       "an_siguiente": 1024,
-      "w": 1024,
+      "w": 960,
       "sin_leer": 0,
       "fuera_de_orden": [
        {
@@ -5795,7 +5795,7 @@
      },
      "servidor": {
       "an_siguiente": 1024,
-      "w": 1024,
+      "w": 896,
       "sin_leer": 0,
       "fuera_de_orden": [
        {
@@ -5830,7 +5830,7 @@
      },
      "servidor": {
       "an_siguiente": 1024,
-      "w": 1024,
+      "w": 832,
       "sin_leer": 0,
       "fuera_de_orden": [
        {

@@ -95,11 +95,13 @@ for (const rol of ['A', 'B']) {
     const causa = (s) => p.historia.find((h) => h.tic === s.tic).decisiones[s.lado].causa;
     return { p, segs: p.registro.map((s) => `${s.tic}${s.lado}${s.lado === 'A' ? s.sn : s.an + '/' + s.w}${s.perdido ? 'X' : ''}:${causa(s)}`) };
   };
+  // Con el convenio T1.9 del modelo (tcp-modelo, perfil ar1-2026) la W de B descuenta lo guardado fuera de orden:
+  // los valores coinciden con ModeloTcp::simular para las mismas cartas.
   const esperado = {
-    P1: { fin: 12, tiene: ['2A1088X:cabe', '4B1088/256:ack_duplicado', '8A1088:retx_temporizador', '9B1344/256:ack_hueco'] },
+    P1: { fin: 12, tiene: ['2A1088X:cabe', '4B1088/192:ack_duplicado', '8A1088:retx_temporizador', '9B1344/256:ack_hueco'] },
     P2: { fin: 8, tiene: ['3B1152/256X:ack_acumulativo', '5B1280/256:ack_acumulativo'], noTiene: 'retx_temporizador' },
     P3: { fin: 8, tiene: ['3B1152/256X:ack_acumulativo', '5A1024:retx_temporizador', '6B1280/256:ack_repetido'] },
-    P4: { fin: 9, tiene: ['3A1152X:cabe', '5B1152/256:ack_duplicado', '8A1152:retx_temporizador', '9B1408/0:ack_hueco'] },
+    P4: { fin: 12, tiene: ['3A1152X:cabe', '5B1152/192:ack_duplicado', '8A1152:retx_temporizador', '9B1344/64:ack_hueco'] },
   };
   for (const [id, e] of Object.entries(esperado)) {
     const { p, segs } = resumen(id);
@@ -273,6 +275,35 @@ for (const rol of ['A', 'B']) {
   }
   console.log(`VC = 3 + 1/3 escrita como 3,33: ${res.dos}; como 3,3: ${res.uno}`);
   ok(res.dos === true && res.uno === false, 'tolerancia de la VC en la hoja');
+}
+
+// 13. Convenio T1.9 (tcp-modelo, docs/contrato.md §8.5): la W anunciada descuenta lo guardado fuera de orden y el emisor
+//     no retrocede su borde derecho (el AN + W más alto anunciado).
+{
+  const p = Partida.simular('P1');
+  const dups = p.registro.filter((s) => s.lado === 'B' && s.an === 1088 && s.tic >= 4).map((s) => s.w);
+  ok(JSON.stringify(dups) === '[192,128,64]', `P1: W de los ACK duplicados ${dups}`);
+  const h5 = p.historia.find((h) => h.tic === 5);
+  ok(h5.foto.A.ventRecepcion === 192 && h5.foto.A.borde === 1344 && h5.decisiones.A.causa === 'cabe' && h5.enviados.A.sn === 1280,
+    `P1 tic 5: A ve W = 192 pero su borde sigue en 1344 y envía el 1280 (${JSON.stringify(h5.foto.A)})`);
+  // Emisor que retrocede el borde (usa AN + W del último ACK) y no envía en el tic 5: E_NO_ENVIA
+  const a = new Partida('P1', 'A');
+  let cod = null;
+  while (a.empezarTic()) {
+    const r = a.cerrarTic(a.tic === 5 ? null : a.decisionTCP('A').accion, null);
+    if (a.tic === 5) cod = r.decision.codigo + ' ' + r.decision.texto;
+  }
+  ok(cod.startsWith('E_NO_ENVIA') && cod.includes('no lo retrocede'), 'P1 tic 5 sin enviar: ' + cod);
+  // Receptor que no descuenta lo guardado fuera de orden (W = 256 en el primer duplicado): E_W con la pista
+  const b = new Partida('P1', 'B');
+  let codB = null;
+  while (b.empezarTic()) {
+    const d = b.decisionTCP('B');
+    const r = b.cerrarTic(b.tic === 4 ? { ...d.accion, w: 256 } : d.accion, null);
+    if (b.tic === 4) codB = r.decision.codigo + ' ' + r.decision.texto;
+  }
+  ok(codB.startsWith('E_W') && codB.includes('− 64 guardados fuera de orden = 192') && codB.includes('también se descuenta'), 'P1 tic 4 con W = 256: ' + codB);
+  console.log(`T1.9 en P1: W de los duplicados ${dups.join(', ')}; A envía el 1280 en el tic 5 con W = 192 y borde 1344`);
 }
 
 console.log(fallos ? `\n${fallos} fallo(s)` : '\nTodo bien');

@@ -3,16 +3,16 @@ declare(strict_types=1);
 
 /*
  * Genera tests/trazas_congestion.json: las cartas del grupo «congestión» del
- * juego y sus trazas doradas, calculadas con el simulador de ejercicios de
- * secuencias TCP de la asignatura (ModeloTcp::simular), que es la fuente de
- * verdad del modelo.
+ * juego y sus trazas doradas, calculadas con el módulo tcp-modelo (perfil
+ * ar1-2026, fachada v0: ModeloTcp::simular), que es la fuente de verdad del
+ * modelo.
  *
  * Uso:
- *   php tests/generar_trazas_congestion.php RUTA_DEL_SIMULADOR [--ver]
- *   PRACTICA_WEB=RUTA_DEL_SIMULADOR php tests/generar_trazas_congestion.php [--ver]
+ *   php tests/generar_trazas_congestion.php [RUTA_TCP_MODELO] [--ver]
+ *   TCP_MODELO=RUTA_TCP_MODELO php tests/generar_trazas_congestion.php [--ver]
  *
- * RUTA_DEL_SIMULADOR es la raíz del proyecto del simulador (la que contiene
- * app/Secuencias/Tcp/cargar.php). Con --ver, además, escribe por pantalla un
+ * RUTA_TCP_MODELO es la raíz del módulo tcp-modelo (la que contiene
+ * cargar.php); por defecto, ../../../tcp-modelo respecto a este script. Con --ver, además, escribe por pantalla un
  * resumen tic a tic de cada carta.
  *
  * Antes de nada comprueba que, con la misma traducción juego → simulador,
@@ -22,15 +22,16 @@ declare(strict_types=1);
 
 $args = array_values(array_filter(array_slice($argv, 1), static fn ($a) => $a !== '--ver'));
 $ver = in_array('--ver', $argv, true);
-$raiz = $args[0] ?? (getenv('PRACTICA_WEB') ?: null);
-if ($raiz === null || !is_file($raiz . '/app/Secuencias/Tcp/cargar.php')) {
-    fwrite(STDERR, "Uso: php tests/generar_trazas_congestion.php RUTA_DEL_SIMULADOR [--ver]\n"
-        . "     (o la variable de entorno PRACTICA_WEB con esa ruta)\n");
+$raiz = $args[0] ?? (getenv('TCP_MODELO') ?: __DIR__ . '/../../../tcp-modelo');
+if (!is_file($raiz . '/cargar.php')) {
+    fwrite(STDERR, "No se encuentra el módulo tcp-modelo en {$raiz}\n"
+        . "Uso: php tests/generar_trazas_congestion.php [RUTA_TCP_MODELO] [--ver]\n"
+        . "     (o la variable de entorno TCP_MODELO con esa ruta)\n");
     exit(2);
 }
-require $raiz . '/app/Secuencias/Tcp/cargar.php';
+require $raiz . '/cargar.php';
 
-use App\Secuencias\Tcp\ModeloTcp;
+use TcpModelo\ModeloTcp;
 
 const MSS = 64;
 const SN_A = 1024;
@@ -48,8 +49,12 @@ const W_A = 512;
  *  - `lectura` = L del juego (la aplicación de B lee L tics después).
  *  - Pérdidas: el simulador numera los segmentos de datos por orden de primer
  *    envío; como A envía en orden de SN, el segmento del SN s es el
- *    (s − 1024)/64 + 1. El simulador no pierde ACK sin datos: `acks` tiene que
- *    estar vacío.
+ *    (s − 1024)/64 + 1. El modelo sí puede perder ACK (clave `perdidas_ack`:
+ *    lista de {lado, ack ≥ 1}, donde ack es el n-ésimo ACK puro de ese lado),
+ *    pero el formato de las cartas de TCPGame aún no traduce esas pérdidas
+ *    (el juego cuenta los ACK de otra forma y nunca pierde una actualización
+ *    de ventana): por ahora `acks` tiene que estar vacío y se rechaza en otro
+ *    caso.
  *  - `cc` (null en las cartas de control de flujo): estado de partida del
  *    cliente con `congestion.lados.cliente` (VC, umbral y modo explícitos).
  *    El simulador aplica la congestión a los dos extremos; B no envía datos,
@@ -58,7 +63,7 @@ const W_A = 512;
 function aSimulador(array $j): array
 {
     if (($j['perdidas']['acks'] ?? []) !== []) {
-        throw new RuntimeException("{$j['id']}: el simulador no puede perder ACK");
+        throw new RuntimeException("{$j['id']}: las cartas aún no traducen las pérdidas de ACK a perdidas_ack del modelo");
     }
     $perdidas = [];
     foreach ($j['perdidas']['datos'] ?? [] as $d) {
@@ -219,8 +224,8 @@ foreach ($cartas as $j) {
     }
 }
 
-$nota = 'Cartas del grupo «congestión» (Reno) y sus trazas doradas, calculadas con el simulador de ejercicios de secuencias TCP '
-    . 'de la asignatura (ModeloTcp::simular) por tests/generar_trazas_congestion.php; no se editan a mano. '
+$nota = 'Cartas del grupo «congestión» (Reno) y sus trazas doradas, calculadas con el modelo TCP de la asignatura '
+    . '(módulo tcp-modelo, perfil ar1-2026; ModeloTcp::simular) por tests/generar_trazas_congestion.php; no se editan a mano. '
     . '«juego»: la carta en el formato del motor (perdidas.datos por SN y número de envío; cc en MSS). '
     . '«simulador»: el escenario que se le pasa al simulador. '
     . '«segmentos»: la traza (cliente = A, servidor = B); vc, vc_valor, vc_texto, modo y umbral de un segmento son los del emisor '

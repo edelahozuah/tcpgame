@@ -14,13 +14,20 @@
  * segmento en orden sin otro pendiente (CR3) y acumulativo si llega otro
  * (CR4); ACK duplicado inmediato si llega fuera de orden (CR5), que se
  * guarda; ACK inmediato al rellenar el hueco (CR6) y al recibir un
- * duplicado. W = 256 − (UltimoByteRecibido − UltimoByteLeido), con
- * UltimoByteRecibido = último octeto recibido EN ORDEN: lo guardado fuera
- * de orden no reduce la W (el borde derecho no retrocede). Actualización de
- * ventana cuando había anunciado W = 0 y la aplicación libera sitio (B6).
- * Se descarta lo que no cabe en el búfer (fin > UltimoByteLeido + 256).
+ * duplicado. W = max(0, 256 − (UltimoByteRecibido − UltimoByteLeido) −
+ * octetos guardados fuera de orden), con UltimoByteRecibido = último octeto
+ * recibido EN ORDEN (convenio T1.9 del modelo de la asignatura, tcp-modelo
+ * docs/contrato.md §8.5): lo guardado fuera de orden ocupa búfer y reduce la
+ * W, así que un ACK duplicado anuncia una W menor que el anterior.
+ * Actualización de ventana cuando había anunciado W = 0 y la aplicación
+ * libera sitio (B6). Se descarta lo que no cabe en el búfer (fin >
+ * UltimoByteLeido + 256).
  *
- * Emisor: no supera la ventana; temporizador único de `rto` tics (un
+ * Emisor: no supera su ventana de envío, que llega hasta el borde derecho más
+ * alto que ha anunciado B (máximo de AN + W de los ACK recibidos; al empezar,
+ * 1024 + búfer): una W menor en un ACK duplicado no retrocede ese borde
+ * (contrato §8.5 y §8.6). VentRecepcion de su hoja sigue siendo la W del
+ * último ACK. Temporizador único de `rto` tics (un
  * segmento enviado en t vence al comienzo de t + rto; se reinicia con cada
  * ACK que avanza, contando desde el tic en que A lo ve, y al retransmitir);
  * al vencer retransmite solo el más antiguo sin reconocer. Con la opción
@@ -189,25 +196,29 @@
       this.fin = null;      // {tic, motivo}
       this.intentos = {};   // sn → veces enviado
       this.nAcks = 0;
-      this.A = { sig: P.SN_A, an: P.SN_A, w: this.par.bufer, vence: null, retxDebida: null, dups: 0, cola: null, colaFin: null,
+      this.A = { sig: P.SN_A, an: P.SN_A, w: this.par.bufer, borde: P.SN_A + this.par.bufer, vence: null, retxDebida: null, dups: 0, cola: null, colaFin: null,
                  cc: this.esc.cc ? CC.crear(this.esc.cc) : null, ccCambio: null };   // ccCambio: {antes, despues} de la retx de este tic
       this.B = { rec: P.SN_A - 1, leido: P.SN_A - 1, porLeer: [], fuera: [], anAnunciado: P.SN_A, wAnunciada: this.par.bufer,
                  pendienteDesde: null, ackDebido: null };
       this.eventos = { A: [], B: [] };
     }
 
-    wB() { return this.par.bufer - (this.B.rec - this.B.leido); }
+    /** Octetos guardados fuera de orden en B. */
+    fueraB() { return this.B.fuera.reduce((n, f) => n + f.fin - f.ini + 1, 0); }
+
+    /** W que anunciaría B ahora: búfer − sin leer − guardado fuera de orden (T1.9). */
+    wB() { return Math.max(0, this.par.bufer - (this.B.rec - this.B.leido) - this.fueraB()); }
 
     /** Estado real de cada lado, tal como queda tras los eventos del tic. */
     foto() {
       const A = this.A, B = this.B, cc = A.cc;
       return {
-        A: { ultimoByteEnviado: A.sig - 1, ultimoByteReconocido: A.an - 1, ventRecepcion: A.w,
+        A: { ultimoByteEnviado: A.sig - 1, ultimoByteReconocido: A.an - 1, ventRecepcion: A.w, borde: A.borde,
              enVuelo: A.sig - A.an, vence: A.an < A.sig ? A.vence : null, dups: A.dups,
              cola: A.cola !== null && A.cola < A.colaFin ? A.cola : null,
              vc: cc ? CC.valor(cc) : null, vcTexto: cc ? CC.texto(cc) : null, umbral: cc ? cc.umbral : null, modo: cc ? cc.modo : null,
              vueloSeg: (A.sig - A.an) / P.MSS },
-        B: { ultimoByteRecibido: B.rec, ultimoByteLeido: B.leido, sinLeer: B.rec - B.leido, ventRecepcion: this.wB(),
+        B: { ultimoByteRecibido: B.rec, ultimoByteLeido: B.leido, sinLeer: B.rec - B.leido, fueraOctetos: this.fueraB(), ventRecepcion: this.wB(),
              fuera: B.fuera.map((f) => ({ ...f })), pendienteDesde: B.pendienteDesde, wAnunciada: B.wAnunciada },
       };
     }
@@ -270,7 +281,7 @@
           this.recibirDatos(s, t, evB);
         } else if (s.an > A.an && s.an <= A.sig) {
           const k = (s.an - A.an) / P.MSS, antes = cc && ccFoto(cc);
-          A.an = s.an; A.w = s.w; A.dups = 0;
+          A.an = s.an; A.w = s.w; A.borde = Math.max(A.borde, s.an + s.w); A.dups = 0;
           if (A.cola !== null) A.cola = Math.max(A.cola, A.an);
           A.vence = A.an < A.sig ? t + this.esc.rto : null;
           const ev = { tipo: 'ack', seg: s };
@@ -279,6 +290,7 @@
         } else if (s.an === A.an) {
           const dup = A.an < A.sig && s.w <= A.w;   // un ACK que agranda la W no es duplicado (simulador)
           A.w = s.w;
+          A.borde = Math.max(A.borde, s.an + s.w);   // una W menor no retrocede el borde
           if (dup) A.dups++;
           const ev = { tipo: 'ack', seg: s, duplicado: dup, n: dup ? A.dups : 0 };
           evA.push(ev);
@@ -333,7 +345,7 @@
     decisionTCP(lado) {
       const t = this.tic;
       if (lado === 'A') {
-        const A = this.A, borde = A.an + A.w, vuelo = A.sig - A.an, cc = A.cc, vueloSeg = vuelo / P.MSS;
+        const A = this.A, borde = A.borde, vuelo = A.sig - A.an, cc = A.cc, vueloSeg = vuelo / P.MSS;
         const cola = A.cola !== null && A.cola < A.colaFin ? A.cola : null;
         const info = { vuelo, w: A.w, sig: A.sig, an: A.an, borde, dups: A.dups, rapida: this.rapida, cola, fin: this.par.fin, bufer: this.par.bufer,
                        vc: cc ? CC.valor(cc) : null, vcTexto: cc ? CC.texto(cc) : null, umbral: cc ? cc.umbral : null, modo: cc ? cc.modo : null,
@@ -347,7 +359,7 @@
         return { accion: null, causa: A.w === 0 ? 'ventana_cero' : 'ventana_llena', info };
       }
       const B = this.B, an = B.rec + 1, w = this.wB();
-      const info = { an, w, rec: B.rec, leido: B.leido, desde: B.pendienteDesde, wAnunciada: B.wAnunciada, fuera: B.fuera.map((f) => ({ ...f })),
+      const info = { an, w, rec: B.rec, leido: B.leido, fueraOct: this.fueraB(), desde: B.pendienteDesde, wAnunciada: B.wAnunciada, fuera: B.fuera.map((f) => ({ ...f })),
                      descarta: this.descarta, fin: this.par.fin, bufer: this.par.bufer };
       const ack = { sn: P.SN_B, an, w, datos: 0 };
       if (B.ackDebido) return { accion: ack, causa: B.ackDebido, info };
@@ -457,13 +469,17 @@
 
   function evaluarA(acc, esp) {
     const i = esp.info, e = esp.accion;
-    const cuenta = `En vuelo: ${i.sig - 1} − ${i.an - 1} = ${i.vuelo} B; ${i.vuelo} + 64 = ${i.vuelo + 64} ${i.vuelo + 64 <= i.w ? '≤' : '>'} VentRecepcion = ${i.w}.`;
+    // Ventana de envío: hasta el borde derecho más alto anunciado (AN + W); si un ACK duplicado trae una W menor, no retrocede.
+    const vEnv = i.borde - i.an, cmp = i.vuelo + 64 <= vEnv ? '≤' : '>';
+    const cuenta = vEnv === i.w
+      ? `En vuelo: ${i.sig - 1} − ${i.an - 1} = ${i.vuelo} B; ${i.vuelo} + 64 = ${i.vuelo + 64} ${cmp} VentRecepcion = ${i.w}.`
+      : `En vuelo: ${i.sig - 1} − ${i.an - 1} = ${i.vuelo} B; ${i.vuelo} + 64 = ${i.vuelo + 64} ${cmp} ${i.borde} − ${i.an} = ${vEnv}: B llegó a anunciar el borde derecho ${i.borde} (AN + W) y la W menor del último ACK (${i.w}) no lo retrocede.`;
     // Con congestión, la segunda cuenta: se puede enviar mientras VC − segmentos pendientes ≥ 1, es decir, en vuelo < ⌊VC⌋.
     const conCC = i.vc !== null, piso = conCC ? Math.floor(i.vc + 1e-9) : null;
     const cvc = conCC ? i.vc - i.vueloSeg : null;
     const cuentaVC = !conCC ? '' : ` Segmentos en vuelo: ${i.vueloSeg}; VentCongestion (VC) = ${i.vcTexto}, ⌊VC⌋ = ${piso}; VC − segmentos pendientes = ${entreParentesis(i.vcTexto)} − ${i.vueloSeg} = ${num(cvc)} ${cvc >= 1 - 1e-9 ? '≥' : '<'} 1.`;
     // Cuántos segmentos nuevos deja cada ventana y cuál manda.
-    const porW = Math.max(0, Math.floor((i.w - i.vuelo) / P.MSS)), porVC = conCC ? Math.max(0, piso - i.vueloSeg) : null;
+    const porW = Math.max(0, Math.floor((vEnv - i.vuelo) / P.MSS)), porVC = conCC ? Math.max(0, piso - i.vueloSeg) : null;
     const limita = !conCC ? '' : porW < porVC ? ' Limita la ventana de recepción (W).' : porVC < porW ? ' Limita la VentCongestion (VC).' : ' Las dos ventanas limitan igual.';
     const dos = (n) => `${n} segmento${n === 1 ? '' : 's'}`;
     const queda = conCC ? ` Te quedaba sitio para ${dos(porW)} según la W y ${dos(porVC)} según la VC.${limita}` : '';
@@ -513,7 +529,9 @@
 
   function evaluarB(acc, esp) {
     const i = esp.info, e = esp.accion;
-    const cuentaW = `W = ${i.bufer} − (${i.rec} − ${i.leido}) = ${i.w}.`;
+    const cuentaW = i.fueraOct
+      ? `W = ${i.bufer} − (${i.rec} − ${i.leido}) − ${i.fueraOct} guardados fuera de orden = ${i.w}.`
+      : `W = ${i.bufer} − (${i.rec} − ${i.leido}) = ${i.w}.`;
     const por = {
       ack_retardado: `Tenías un ACK pendiente desde el tic ${i.desde} y no ha llegado otro en orden: ya no se espera más (CR3).`,
       ack_acumulativo: `Tenías un ACK pendiente desde el tic ${i.desde} y ha llegado otro: un ACK reconoce los dos (CR4).`,
@@ -540,9 +558,9 @@
     if (acc.an !== e.an) errores.push(`el AN es el siguiente octeto que esperas en orden: ${i.rec} + 1 = ${e.an} (pusiste ${acc.an})`);
     if (acc.w !== e.w) {
       let pista = '';
-      if (acc.w === i.bufer) pista = ' No descuentas lo que tienes sin leer.';
-      else if (i.fuera && i.fuera.length) pista = ' Lo guardado fuera de orden no se descuenta: el borde derecho de la ventana no retrocede.';
-      else if (acc.w === i.bufer - (i.rec - (P.SN_A - 1))) pista = ' Descuentas también lo que tu aplicación ya ha leído.';
+      if (i.fueraOct && acc.w === i.w + i.fueraOct) pista = ' Lo guardado fuera de orden también se descuenta: ocupa sitio en tu búfer.';
+      else if (acc.w === i.bufer) pista = ' No descuentas lo que tienes sin leer.';
+      else if (acc.w === i.bufer - (i.rec - (P.SN_A - 1)) - i.fueraOct) pista = ' Descuentas también lo que tu aplicación ya ha leído.';
       errores.push(`${cuentaW}${pista} (pusiste ${acc.w})`);
     }
     if (errores.length) return { ok: false, codigo: acc.an !== e.an ? 'E_AN' : 'E_W', texto: 'ACK en su tic, pero ' + errores.join('; ') + '.' };
